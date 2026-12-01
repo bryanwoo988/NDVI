@@ -438,6 +438,44 @@ try{
 <link rel="apple-touch-startup-image" href="./splash/splash-1242x2208.png" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
 <link rel="apple-touch-startup-image" href="./splash/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
 <!--/SPLASH-LINKS-->
+<script>/* Woo Brothers: count opens from the phone's home screen (GoatCounter). Source: woobrothers.my shared/homescreen-count.js */
+(function () {
+  var APP = "ndvi";
+  var KEY = "wb-home-opens";
+  var home = navigator.standalone === true || (window.matchMedia &&
+    matchMedia("(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)").matches);
+  function read() { try { return Math.min(+localStorage.getItem(KEY) || 0, 50); } catch (e) { return 0; } }
+  function write(n) { try { if (n) localStorage.setItem(KEY, String(n)); else localStorage.removeItem(KEY); } catch (e) {} }
+  if (home) {
+    var fresh = true;
+    try { fresh = !sessionStorage.getItem(KEY); sessionStorage.setItem(KEY, "1"); } catch (e) {}
+    if (fresh) write(read() + 1);
+  }
+  var loading = false;
+  function send() {
+    var n = read();
+    if (!n) return;
+    var gc = window.goatcounter;
+    if (gc && gc.count) {
+      write(0);
+      for (var i = 0; i < n; i++) gc.count({ path: "home-" + APP, title: "Home screen: " + APP, event: true });
+      return;
+    }
+    if (loading || navigator.onLine === false) return;
+    loading = true;
+    var s = document.createElement("script");
+    s.async = true;
+    s.src = "https://gc.zgo.at/count.js";
+    s.setAttribute("data-goatcounter", "https://woobrothers.goatcounter.com/count");
+    s.setAttribute("data-goatcounter-settings", '{"no_onload":true,"no_events":true}');
+    s.onload = function () { loading = false; send(); };
+    s.onerror = function () { loading = false; s.remove(); };
+    document.head.appendChild(s);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", send); else send();
+  addEventListener("online", send);
+})();
+</script>
 </head>
 <body>
 <div id="splash" class="animate" aria-hidden="true">
@@ -1119,6 +1157,10 @@ const saveCfg = ()=>{
    went live, in UTC; the what's-new sheet shows it in the phone's own time.
    1.5.1 was dated by the build machine's UTC clock and read a day early. */
 const RELEASES = [
+  {v:"1.6.3", date:"2026-12-01", at:"2026-12-01T04:19:00Z", notes:{
+    zh:["开始统计从手机主屏幕打开这个 App 的次数（用 GoatCounter，不用 Cookie，不记录个人资料），让我们知道哪些 App 最常用。"],
+    en:["The app now counts how often it is opened from the phone’s home screen (with GoatCounter: no cookies, no personal data), so we can see which apps people use most."],
+    ms:["Aplikasi kini mengira berapa kali ia dibuka dari skrin utama telefon (dengan GoatCounter: tanpa kuki, tiada data peribadi), supaya kami tahu aplikasi mana yang paling banyak digunakan."]}},
   {v:"1.6.2", date:"2026-11-13", at:"2026-11-12T22:21:00Z", notes:{
     zh:["选「只看底图」或「街道图」时，图层页下面会说明这个图层没有卫星数据，不再留一片空白"],
     en:["With \u201cBasemap only\u201d or \u201cStreet map\u201d selected, the layer sheet now explains that the layer has no satellite data, instead of leaving a blank space"],
