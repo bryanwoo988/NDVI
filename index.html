@@ -14,8 +14,16 @@
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
   integrity="sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==" crossorigin="anonymous">
+<!-- The fonts must not hold up the first paint. As a plain stylesheet this
+     blocked everything, splash included, until fonts.googleapis.com answered:
+     on a weak signal the phone showed a blank screen for seconds. Loaded as
+     "print" and switched on when it arrives, the page draws at once in the
+     system font and changes to Manrope when it is there (display=swap did
+     that for the font files already; now the stylesheet does too). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap"></noscript>
 <style>
 :root{
   --bg:#FFFFFF; --surf:#F3F5F4; --surf2:#E9EDEB; --line:#E2E7E4;
@@ -1158,6 +1166,10 @@ const saveCfg = ()=>{
    went live, in UTC; the what's-new sheet shows it in the phone's own time.
    1.5.1 was dated by the build machine's UTC clock and read a day early. */
 const RELEASES = [
+  {v:"1.6.5", date:"2026-12-10", at:"2026-12-10T11:02:00Z", notes:{
+    zh:["打开更快：网络慢的时候，不再先白屏等字体下载，App 马上出现，字体到了再换上。", "启动画面不再在手机准备好之后多停留将近一秒。"],
+    en:["Faster start: on a slow connection the app no longer shows a blank screen while its fonts download; it appears at once and the fonts switch in when they arrive.", "The splash screen no longer lingers for almost a second after the app is ready."],
+    ms:["Mula lebih pantas: pada sambungan perlahan, aplikasi tidak lagi menunjukkan skrin kosong semasa fon dimuat turun; ia terus muncul dan fon bertukar apabila tiba.", "Skrin pembuka tidak lagi kekal hampir sesaat selepas aplikasi sedia."]}},
   {v:"1.6.4", date:"2026-12-01", at:"2026-12-01T05:35:00Z", notes:{
     zh:["修好：没网时从主屏幕打开的次数，有时会被算到另一个 App 上，现在每个 App 只算自己的。"],
     en:["Fixed: opens from the home screen made without internet were sometimes counted for another app; each app now counts only its own."],
@@ -1617,7 +1629,10 @@ async function isBlankImage(blob){
   try{
     const bmp = await createImageBitmap(blob);
     const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
-    const g = c.getContext("2d"); g.drawImage(bmp, 0, 0);
+    const g = c.getContext("2d", {willReadFrequently:true}); g.drawImage(bmp, 0, 0);
+    /* the decoded copy is a full-size bitmap; freed now rather than at the
+       next garbage collection */
+    bmp.close && bmp.close();
     const px = g.getImageData(0, 0, c.width, c.height).data;
     for(let i=3; i<px.length; i+=4) if(px[i] !== 0) return false;
     return true;
@@ -1713,9 +1728,15 @@ function setStatus(k,txt){
 }
 
 /* ===================== OAuth + data ===================== */
-let token=null,tokenExp=0;
-async function getToken(){
-  if(token && Date.now()<tokenExp-6e4) return token;
+let token=null,tokenExp=0,tokenReq=null;
+/* One request for a token at a time: the map's date lookup and the trend
+   chart often ask together, and each used to fetch a token of its own. */
+function getToken(){
+  if(token && Date.now()<tokenExp-6e4) return Promise.resolve(token);
+  if(!tokenReq) tokenReq = newToken().finally(()=>{ tokenReq=null; });
+  return tokenReq;
+}
+async function newToken(){
   /* With a proxy the credentials live in the proxy, not here, so the app
      needs no client id or secret at all. Without one we must send them. */
   if(!cfg.proxy && (!cfg.clientId || !cfg.clientSecret)) throw new Error(t().noToken);
@@ -2870,7 +2891,7 @@ function bindPage(){
     take("cLt","layerTrue");    take("cPrx","proxy");
     take("cGk","gkey");
     cfg.clientId=$("cCid").value.trim(); cfg.clientSecret=$("cSec").value.trim();
-    token=null;tokenExp=0; saveCfg(); applyLayer();
+    token=null;tokenExp=0;tokenReq=null; saveCfg(); applyLayer();
     setStatus("ok",t().cfgSaved);
     $("testOut").innerHTML=`<div class="msg info">${t().cfgSaved}</div>`;
   };
@@ -3143,7 +3164,7 @@ function openGuide(){
    Without this the check ran 1.5 s after the app was already in use, and the
    reload came out of nowhere. */
 async function bootSplash(){
-  const sp = $("splash"), t0 = performance.now();
+  const sp = $("splash");
   $("splashTag").textContent = {zh:"卫星每 5 天帮你看一次地",en:"Satellite eyes on your field, every 5 days",
     ms:"Satelit memantau kebun anda setiap 5 hari"}[lang];
   let live = null;
@@ -3168,7 +3189,10 @@ async function bootSplash(){
   setTimeout(()=>{
     sp.classList.add("hide"); setTimeout(()=>sp.remove(), 400);
     if(WN_NEW && LS.get("os.guideSeen")!=="1") setTimeout(openGuide, 350);
-  }, Math.max(0, 900-(performance.now()-t0)));
+  /* held for 900 ms from the start of the page, not from here: counted from
+     here, a slow phone showed the splash for its whole start-up and then 900
+     ms more on top */
+  }, Math.max(0, 900-performance.now()));
 }
 bootSplash();
 
