@@ -31,6 +31,12 @@ const keyFor = (typeof cacheKey === 'function') ? cacheKey : (u => u);
    enough for a slow rural connection to win, short enough that a dead one
    does not leave the user looking at nothing. */
 const NET_TIMEOUT_MS = 2500;
+/* Once a launch has given up on the network for the page itself, its scripts
+   do not wait the same 2.5 s again: until this moment, files that are in the
+   cache are served at once and refreshed behind. It also keeps them the same
+   age as the page. A page that does arrive from the network ends it. */
+const SLOW_NET_MS = 15000;
+let slowUntil = 0;
 
 /* Our own files must all be cached or the install is abandoned. Tolerating a
    failure here would let a half-cached build activate on a weak signal and
@@ -107,8 +113,14 @@ self.addEventListener('fetch', e => {
       return res && res.ok ? res : null;
     }).catch(() => null);
 
+    if(cached && req.mode !== 'navigate' && Date.now() < slowUntil){
+      clearTimeout(timer);
+      e.waitUntil(net);
+      return cached;
+    }
     const fresh = await Promise.race([net, timeout]);
     clearTimeout(timer);
+    if(req.mode === 'navigate') slowUntil = !fresh && cached ? Date.now() + SLOW_NET_MS : 0;
     if(fresh) return fresh;
     if(cached) return cached;
     /* nothing cached and nothing yet on the wire: let a slow network finish

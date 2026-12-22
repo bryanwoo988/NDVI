@@ -59,7 +59,7 @@ function makeWorker({net}){
     if(waited) await waited;
     return responded ? await responded : undefined;
   };
-  return {store, fire, scope};
+  return {store, fire, scope, handlers};
 }
 const ok = body => new Response(body, {status: 200});
 const navReq = u => ({url: u, method: 'GET', mode: 'navigate'});
@@ -115,6 +115,25 @@ test('our files: a dead-slow network falls back to the cache at the timeout', as
   const res = await w.fire('fetch', {request: new Request(BASE + 'index.html')});
   assert.equal(await res.text(), 'CACHED');
   assert.ok(Date.now() - t0 < 3500, 'served at the 2.5 s timeout, not after the network');
+});
+
+test('weak signal: once the page fell back to the cache, its scripts do not wait again', async () => {
+  let slow = true;
+  const w = makeWorker({net: () => slow ? new Promise(r => setTimeout(() => r(ok('LATE')), 4000)) : Promise.resolve(ok('NEW'))});
+  const c = await w.scope.caches.open('ndvi-shell');
+  await c.put(BASE, ok('PAGE')); await c.put(BASE + 'whatsnew.js', ok('CACHED'));
+  const script = () => w.fire('fetch', {request: new Request(BASE + 'whatsnew.js')});
+  assert.equal(await (await w.fire('fetch', {request: navReq(BASE)})).text(), 'PAGE');
+  let answered = null;
+  const t0 = Date.now();
+  const ev = {request: new Request(BASE + 'whatsnew.js'), waitUntil: () => {}, respondWith: p => { answered = p; }};
+  w.handlers.fetch(ev);
+  assert.equal(await (await answered).text(), 'CACHED');
+  assert.ok(Date.now() - t0 < 500, 'served at once');
+  /* a page that arrives from the network ends it: its scripts must be fresh */
+  slow = false;
+  assert.equal(await (await w.fire('fetch', {request: navReq(BASE)})).text(), 'NEW');
+  assert.equal(await (await script()).text(), 'NEW');
 });
 
 test('live data is never intercepted', async () => {
