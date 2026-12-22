@@ -7,7 +7,10 @@
 <meta name="theme-color" content="#0E1512">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- "default", not "black-translucent": with the latter an iPhone home-screen
+     app gets a page shorter than the screen by the height of the status bar,
+     and the missing strip shows as a blank band under the map. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="NDVI">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" href="./favicon.png">
@@ -37,11 +40,13 @@
   box-sizing:border-box;
   --st:env(safe-area-inset-top,0px);
   --sb:env(safe-area-inset-bottom,0px);
-  /* nav sits just above the home indicator, not a full inset below it */
+  /* --gap: blank strip iOS leaves under the page (measureGap), 0 when none.
+     --nb: space under the floating bar. The home indicator's height less a
+     little; a strip that already clears the indicator is not counted twice. */
   --gap:0px;
-  --nb:0px;
-  --navh:68px;
-  --above:calc(var(--navh) + 12px);
+  --nb:max(10px, calc(var(--sb) - var(--gap) - 8px));
+  --navh:72px;
+  --above:calc(var(--nb) + var(--navh) + 12px);
 }
 :root[data-theme=dark]{
   --bg:#0D1412; --surf:#161F1C; --surf2:#1E2925; --line:#26322E;
@@ -71,7 +76,7 @@
 :root[data-theme=dark][data-palette=grape]{--bg:#17121F;--surf:#221A2E;--surf2:#2D243C;--line:#3A2F4D;--text:#EDE7F8;--mute:#AB9FC2;
   --accent:#B89DFF;--accent-ink:#17121F;--chrome:rgba(23,18,31,.88);--navbg:#221A2E;--navsel:#2D243C}
 *,*::before,*::after{box-sizing:inherit}
-html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--navbg)}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--bg)}
 body{
   background:transparent;color:var(--text);
   font-family:"Manrope","Noto Sans SC",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
@@ -93,7 +98,7 @@ svg.i{width:24px;height:24px;stroke:currentColor;stroke-width:1.9;fill:none;
   font-size:9px!important;padding:1px 5px!important;border-radius:5px 0 0 0}
 .leaflet-control-attribution a{color:#cfe3f7!important}
 .leaflet-bottom.leaflet-left{display:none}
-.leaflet-bottom.leaflet-right{bottom:calc(var(--navh) + 2px)!important}
+.leaflet-bottom.leaflet-right{bottom:calc(var(--nb) + var(--navh) + 2px)!important}
 
 /* ---------- chrome pieces ---------- */
 .dark-pill{background:var(--chrome);color:var(--chrome-ink);
@@ -153,22 +158,28 @@ svg.i{width:24px;height:24px;stroke:currentColor;stroke-width:1.9;fill:none;
 @keyframes pl{50%{opacity:.2}}
 
 /* ---------- bottom nav ---------- */
-/* Docked edge to edge, as in CompareCast, and the same colour as the page
-   behind it (html is --navbg). An iPhone home-screen app gets a webview
-   shorter than the screen; the floating pill this used to be sat above that
-   strip and showed it as a blank band. Flush and same-coloured, the strip
-   reads as part of the bar. Proportions are CompareCast's dock: 24 px icons
-   and small labels with room above and below. At 52-58 px the same content
-   sat cramped and read as too small. */
-#nav{position:fixed;z-index:640;left:0;right:0;bottom:0;
-  height:var(--navh);background:var(--navbg);border-top:1px solid var(--line);
-  display:flex;align-items:stretch;padding:6px 6px}
-#nav button{flex:1 1 0;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:3px;color:var(--mute);min-width:0}
-#nav button b{font-size:12px;font-weight:600;letter-spacing:-.01em;line-height:1.2}
-#nav button[aria-current=true]{color:var(--good)}
+/* A floating bar, as in the Accounting App: a gap all round, frosted glass, and
+   the open tab in a soft filled shape. The map and the pages run on behind it
+   to the bottom of the screen. */
+#nav{position:fixed;z-index:640;left:12px;right:12px;bottom:var(--nb);max-width:520px;margin:0 auto;
+  height:var(--navh);padding:6px;display:flex;align-items:stretch;border-radius:34px;
+  border:1px solid var(--line);border-color:color-mix(in srgb,var(--text) 9%,transparent);
+  background:var(--bg);background:color-mix(in srgb,var(--bg) 82%,transparent);
+  -webkit-backdrop-filter:blur(20px) saturate(1.7);backdrop-filter:blur(20px) saturate(1.7);
+  box-shadow:0 12px 32px rgba(15,23,42,.16),0 2px 8px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.55)}
+:root[data-theme=dark] #nav{background:color-mix(in srgb,var(--navbg) 78%,transparent);
+  border-color:color-mix(in srgb,var(--text) 14%,transparent);
+  box-shadow:0 12px 32px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.07)}
+#nav button{flex:1 1 0;display:flex;flex-direction:column;border-radius:28px;
+  align-items:center;justify-content:center;gap:3px;color:var(--text);min-width:0;
+  touch-action:manipulation;transition:background-color .18s ease,color .18s ease}
+#nav button b{font-size:11.5px;font-weight:600;letter-spacing:-.01em;line-height:1.2;
+  max-width:100%;padding:0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nav button[aria-current=true]{color:color-mix(in srgb,var(--good) 85%,var(--text));
+  background:color-mix(in srgb,var(--good) 15%,transparent)}
 #nav button[aria-current=true] b{font-weight:800}
-#nav button[aria-current=true] svg.i{stroke-width:2.3}
+#nav button:focus-visible{outline-offset:-3px}
+@media (max-width:345px){#nav{left:6px;right:6px;padding:5px}#nav button b{font-size:10.5px}}
 
 /* ---------- pages ---------- */
 #page{position:fixed;z-index:600;top:0;left:0;right:0;bottom:0;
@@ -335,10 +346,10 @@ ul.plain,ol.plain{margin:10px 0 0;padding-left:19px;font-size:14px;line-height:1
 .frow .tx small{color:var(--mute);font-size:13px}
 
 /* ---------- update bar ---------- */
-.upd-bar{position:fixed;left:12px;right:12px;bottom:calc(var(--navh) + 10px);z-index:900;
+.upd-bar{position:fixed;left:12px;right:12px;bottom:calc(var(--nb) + var(--navh) + 10px);z-index:900;
   display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;border-radius:18px;
   background:var(--text);color:var(--bg);font-size:14.5px;font-weight:700;box-shadow:var(--sh);
-  transform:translateY(calc(100% + var(--navh) + 40px));transition:transform .35s cubic-bezier(.2,.8,.3,1)}
+  transform:translateY(calc(100% + var(--nb) + var(--navh) + 40px));transition:transform .35s cubic-bezier(.2,.8,.3,1)}
 .upd-bar.on{transform:none}
 .upd-bar span{flex:1;min-width:0}
 .upd-go{min-height:40px;padding:0 16px;border-radius:13px;background:var(--accent);color:var(--accent-ink);
@@ -1166,6 +1177,10 @@ const saveCfg = ()=>{
    went live, in UTC; the what's-new sheet shows it in the phone's own time.
    1.5.1 was dated by the build machine's UTC clock and read a day early. */
 const RELEASES = [
+  {v:"1.7.0", date:"2026-12-23", at:"2026-12-22T16:05:00Z", notes:{
+    zh:["底部导航栏换成浮动的圆角毛玻璃样式，选中的页面用柔和的底色标出。", "地图现在一直铺到屏幕最底，导航栏浮在地图上面。", "如果 iPhone 主屏幕上的旧图标底部还有一条空白，需要重新添加图标。删除旧图标会清掉地块，请先到「设置 → 地块备份」复制一份。"],
+    en:["The bottom navigation is now a floating, rounded frosted-glass bar, with the open page marked by a soft fill.", "The map now runs all the way to the bottom of the screen, behind the bar.", "If an older iPhone home-screen icon still shows a blank strip at the bottom, the icon has to be added again. Deleting the old icon erases your fields, so copy them first in Settings → Field backup."],
+    ms:["Navigasi bawah kini bar terapung bersudut bulat seperti kaca kabur, dan halaman yang dibuka ditanda dengan warna lembut.", "Peta kini memenuhi skrin hingga ke bahagian paling bawah, di belakang bar.", "Jika ikon lama di skrin utama iPhone masih menunjukkan jalur kosong di bawah, ikon itu perlu ditambah semula. Memadam ikon lama akan memadam kebun anda, jadi salin dahulu di Tetapan → Sandaran lot."]}},
   {v:"1.6.5", date:"2026-12-12", at:"2026-12-12T01:05:00Z", notes:{
     zh:["打开更快：网络慢的时候，不再先白屏等字体下载，App 马上出现，字体到了再换上。", "启动画面不再在手机准备好之后多停留将近一秒。"],
     en:["Faster start: on a slow connection the app no longer shows a blank screen while its fonts download; it appears at once and the fonts switch in when they arrive.", "The splash screen no longer lingers for almost a second after the app is ready."],
@@ -1286,14 +1301,20 @@ const REVISION = (()=>{ const d=new Date(document.lastModified);
    changes, run: node tools/make-qr.mjs <new url> */
 const APP_URL = "https://bryanwoo988.github.io/NDVI/";
 let advOpen = false;
-/* Diagnostic only. iOS standalone hands us a webview shorter than the screen
-   (761 of 812 on the test device) and changes its mind after the keyboard
-   appears. Nothing in the layout depends on this number any more. */
+/* An icon added while the page still asked for a see-through status bar may
+   keep that setting, and with it a page shorter than the screen (761 of 812 on
+   the test device). The blank strip is then under the page, so --nb takes it
+   off the space kept for the home indicator. With a normal status bar the page
+   is also shorter, but at the top: no top inset, and no strip. */
 function measureGap(){
   const standalone = (navigator.standalone===true) || matchMedia("(display-mode: standalone)").matches;
   let gap = 0;
   if(standalone && screen.height > innerHeight) gap = screen.height - innerHeight;
-  if(!isFinite(gap) || gap < 0 || gap > 120) gap = 0;
+  const probe=document.createElement("div");
+  probe.style.cssText="position:fixed;top:0;left:0;width:0;visibility:hidden;height:env(safe-area-inset-top,0px)";
+  document.body.appendChild(probe);
+  const top=probe.offsetHeight; probe.remove();
+  if(!top || !isFinite(gap) || gap < 0 || gap > 120) gap = 0;
   document.documentElement.style.setProperty("--gap", gap.toFixed(0)+"px");
   return gap;
 }
