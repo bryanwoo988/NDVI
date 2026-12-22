@@ -100,6 +100,27 @@ svg.i{width:24px;height:24px;stroke:currentColor;stroke-width:1.9;fill:none;
 .leaflet-bottom.leaflet-left{display:none}
 .leaflet-bottom.leaflet-right{bottom:calc(var(--nb) + var(--navh) + 2px)!important}
 
+/* html.tall: the page is --gap shorter than the screen (measureGap). iOS paints
+   only as far as the document reaches, so the document itself is made longer
+   by the missing strip, and what fills the screen is laid out in it instead of
+   in the short viewport. Overflow must not be hidden here, or the document is
+   cut back to the viewport. The buttons and the bar stay fixed to the
+   viewport: if a phone does not paint the strip after all, nothing that has to
+   be tapped is in it. */
+html.tall,html.tall body{height:calc(100% + var(--gap));overflow:visible}
+html.tall body{position:relative;height:100%}
+html.tall #map,html.tall #page,html.tall #scrim,html.tall #sheet{position:absolute}
+/* fixed gave the map a stacking context of its own; absolute does not, and its
+   attribution line would lie over every page and sheet */
+html.tall #map{isolation:isolate}
+/* parked below the edge, these would show in the strip or lengthen the document */
+html.tall #sheet:not(.on){transform:translateY(0);opacity:0;visibility:hidden}
+html.tall #sheet{transition:transform .28s cubic-bezier(.2,.85,.25,1),opacity .2s,visibility .2s}
+html.tall .upd-bar:not(.on){visibility:hidden}
+html.tall #page{padding-bottom:calc(var(--above) + var(--gap) + 24px)}
+html.tall .leaflet-bottom.leaflet-right{bottom:calc(var(--gap) + var(--nb) + var(--navh) + 2px)!important}
+html.tall #nav,html.tall #topbar,html.tall #rightcol,html.tall #layerPill,html.tall #scrim{touch-action:none}
+
 /* ---------- chrome pieces ---------- */
 .dark-pill{background:var(--chrome);color:var(--chrome-ink);
   backdrop-filter:blur(20px) saturate(1.5);-webkit-backdrop-filter:blur(20px) saturate(1.5);
@@ -1177,6 +1198,10 @@ const saveCfg = ()=>{
    went live, in UTC; the what's-new sheet shows it in the phone's own time.
    1.5.1 was dated by the build machine's UTC clock and read a day early. */
 const RELEASES = [
+  {v:"1.7.1", date:"2026-12-23", at:"2026-12-22T16:27:00Z", notes:{
+    zh:["改善旧的 iPhone 主屏幕图标：让地图延伸到屏幕底部，盖住原来的白边。"],
+    en:["For older iPhone home-screen icons: the map is made to reach the bottom of the screen, to cover the blank strip."],
+    ms:["Untuk ikon lama di skrin utama iPhone: peta dipanjangkan hingga ke bawah skrin untuk menutup jalur kosong."]}},
   {v:"1.7.0", date:"2026-12-23", at:"2026-12-22T16:20:00Z", notes:{
     zh:["底部导航栏换成浮动的圆角毛玻璃样式，选中的页面用柔和的底色标出。", "地图现在一直铺到屏幕最底，导航栏浮在地图上面。", "信号差时打开更快：不用再等两次才用手机里存的版本。", "如果 iPhone 主屏幕上的旧图标底部还有一条空白，需要重新添加图标。删除旧图标会清掉地块，请先到「设置 → 地块备份」复制一份。"],
     en:["The bottom navigation is now a floating, rounded frosted-glass bar, with the open page marked by a soft fill.", "The map now runs all the way to the bottom of the screen, behind the bar.", "Opens faster on a weak signal: it no longer waits twice before using the copy on your phone.", "If an older iPhone home-screen icon still shows a blank strip at the bottom, the icon has to be added again. Deleting the old icon erases your fields, so copy them first in Settings → Field backup."],
@@ -1316,6 +1341,7 @@ function measureGap(){
   const top=probe.offsetHeight; probe.remove();
   if(!top || !isFinite(gap) || gap < 0 || gap > 120) gap = 0;
   document.documentElement.style.setProperty("--gap", gap.toFixed(0)+"px");
+  document.documentElement.classList.toggle("tall", gap>=8);
   return gap;
 }
 
@@ -1328,6 +1354,8 @@ function viewportChanged(){
   measureGap();
   if(window.map) map.invalidateSize(false);
 }
+/* the longer document (html.tall) could be scrolled by the strip's height */
+addEventListener("scroll", ()=>{ if(scrollY && document.documentElement.classList.contains("tall")) scrollTo(0,0); });
 addEventListener("resize", viewportChanged);
 addEventListener("orientationchange", ()=>setTimeout(viewportChanged,300));
 addEventListener("focusout", ()=>setTimeout(viewportChanged,250));
@@ -1345,6 +1373,7 @@ function layoutDiag(){
           ["standalone",String(standalone)],
           ["innerHeight",innerHeight+" px"],
           ["screen.height",screen.height+" px"],
+          ["document height",document.documentElement.scrollHeight+" px"],
           ["dpr",String(devicePixelRatio)],
           ["safe-area-bottom",sbPx.toFixed(1)+" px"],
           ["#map bottom",mr.bottom.toFixed(1)+" px"],
@@ -3145,7 +3174,7 @@ function resumeAfterUpdate(){
 /* ===================== boot ===================== */
 document.documentElement.lang={zh:"zh-Hans",en:"en",ms:"ms"}[lang];
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
-measureGap();
+measureGap(); map.invalidateSize(false);
 applyTheme(); applyLayer(); drawFields(); renderAll();
 resumeAfterUpdate();
 /* after an update: what changed, once */
